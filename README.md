@@ -62,6 +62,8 @@ Sans console : `pythonw.exe main.py`.
 python -m pytest tests -v
 ```
 
+Résultat vérifié : **`7/7` tests passés** (découverte et ordre des extensions, filtrage désactivé/`_`, isolation des pannes, chargement réel de `MainWindow`, détection des voiles verticaux comme appuis de poutres).
+
 ---
 
 ## Compilation & distribution standalone (`.exe` + `.zip`)
