@@ -1,0 +1,9 @@
+{
+  "id": "combinaisons_charges",
+  "tab_title": "Combinaisons de charges",
+  "version": "1.0.1",
+  "order": 20,
+  "enabled": true,
+  "entry": "create_tab",
+  "description": "Génération des combinaisons ELU/ELS et personnalisées dans Robot Structural Analysis."
+}

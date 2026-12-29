@@ -1,0 +1,9 @@
+{
+  "id": "predim_poutres",
+  "tab_title": "Prédim. poutres",
+  "version": "1.2.0",
+  "order": 30,
+  "enabled": true,
+  "entry": "create_tab",
+  "description": "Pré-dimensionnement et réaffectation des sections de poutres depuis le modèle Robot actif."
+}
