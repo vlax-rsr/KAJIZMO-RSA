@@ -1,15 +1,16 @@
 # KAJIZMO - RSA
 
-![Version](https://img.shields.io/badge/version-1.2.0-17365D?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.2.1-17365D?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 ![Robot](https://img.shields.io/badge/Autodesk%20Robot-2026%20(RobotOM%2026.0)-0696D7?style=flat-square)
-![Download](https://img.shields.io/badge/T%C3%A9l%C3%A9chargement-build_exe.bat%20%2F%20ZIP-24508A?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-9%20passed-1E7A46?style=flat-square)
+[![Download](https://img.shields.io/badge/T%C3%A9l%C3%A9chargement-v1.2.1%20(EXE%20%2F%20ZIP)-24508A?style=flat-square)](https://github.com/vlax-rsr/KAJIZMO-RSA/releases/tag/v1.2.1)
 
 > **Plateforme modulaire pour Autodesk Robot Structural Analysis Professional 2026** (`PySide6` + `RobotOM 26.0`)
 
-**KAJIZMO - RSA** automatise l’implantation d’éléments depuis des plans DWG, la génération des combinaisons de charges et le prédimensionnement béton armé dans Robot Structural Analysis. Son architecture repose sur un **noyau léger** et des **extensions indépendantes** déposées dans `extensions/` : ajouter, désactiver ou supprimer un dossier suffit à gérer les onglets de l’application.
+**KAJIZMO - RSA** automatise l’implantation d’éléments depuis des plans DWG, la vérification du modèle (nœuds isolés), la génération des combinaisons de charges et le prédimensionnement béton armé dans Robot Structural Analysis. Son architecture repose sur un **noyau léger** et des **extensions indépendantes** déposées dans `extensions/` : ajouter, désactiver ou supprimer un dossier suffit à gérer les onglets de l’application.
 
 ### Documentation complète
 - **[Guide d’utilisation détaillé](docs/GUIDE_UTILISATION.md)** — fonctionnement pas à pas de chaque menu, bouton, tableau, réglage `.cov` et extension.
