@@ -42,6 +42,7 @@ def test_real_extensions_order() -> None:
     titles = [m.tab_title for m in manifests]
     assert titles == [
         "Implantation des éléments",
+        "Vérification du modèle",
         "Combinaisons de charges",
         "Prédim. poutres",
         "Prédim. poteaux",
@@ -126,6 +127,7 @@ def test_real_main_window_loads_all_extensions_in_order(tmp_path: Path) -> None:
         ]
         assert tab_titles == [
             "Implantation des éléments",
+            "Vérification du modèle",
             "Combinaisons de charges",
             "Prédim. poutres",
             "Prédim. poteaux",

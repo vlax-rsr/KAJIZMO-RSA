@@ -1,0 +1,9 @@
+{
+  "id": "verification_modele",
+  "tab_title": "Vérification du modèle",
+  "version": "0.1.0",
+  "order": 15,
+  "enabled": true,
+  "entry": "create_tab",
+  "description": "Contrôle du modèle Robot actif (nœuds isolés) et correction rapide."
+}

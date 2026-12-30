@@ -90,6 +90,7 @@ def get_robot_pids() -> set[int]:
         capture_output=True,
         text=True,
         check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if result.returncode != 0:
         stderr = result.stderr.strip() or "erreur inconnue"
