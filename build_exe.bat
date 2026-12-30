@@ -7,11 +7,13 @@ set "PYTHON=python"
 if exist ".venv\Scripts\python.exe" set "PYTHON=.venv\Scripts\python.exe"
 if not exist ".venv\Scripts\python.exe" if exist "..\RSA\combinaison_charges\.venv\Scripts\python.exe" set "PYTHON=..\RSA\combinaison_charges\.venv\Scripts\python.exe"
 
-for /f "usebackq delims=" %%V in (`"%PYTHON%" -c "import sys; sys.path.insert(0, 'src'); import kajizmo_core; print(kajizmo_core.__version__)"`) do set "VERSION=%%V"
+for /f "tokens=2 delims==" %%V in ('findstr /B /C:"__version__" "src\kajizmo_core\__init__.py"') do set "VERSION=%%V"
 if not defined VERSION (
     echo ECHEC : impossible de lire la version dans src\kajizmo_core\__init__.py.
     exit /b 1
 )
+set "VERSION=%VERSION: =%"
+set "VERSION=%VERSION:"=%"
 
 set "APP_NAME=KAJIZMO - RSA"
 set "OUT_DIR=build"
@@ -47,14 +49,14 @@ echo [3/4] Compilation de KAJIZMO-RSA.exe (standalone)...
     --workpath "%TMP_DIR%\work" ^
     --specpath "%TMP_DIR%" ^
     --paths src ^
-    --icon "assets\kajizmo_rsa.ico" ^
-    --add-data "assets\kajizmo_rsa.ico;assets" ^
-    --add-data "assets\kajizmo_rsa.png;assets" ^
-    --add-data "assets\chevron_down.svg;assets" ^
-    --add-data "assets\chevron_down_disabled.svg;assets" ^
-    --add-data "assets\chevron_up.svg;assets" ^
-    --add-data "assets\chevron_up_disabled.svg;assets" ^
-    --add-data "src\kajizmo_core\infrastructure\persistence\default_profile.cov;kajizmo_core\infrastructure\persistence" ^
+    --icon "%CD%\assets\kajizmo_rsa.ico" ^
+    --add-data "%CD%\assets\kajizmo_rsa.ico;assets" ^
+    --add-data "%CD%\assets\kajizmo_rsa.png;assets" ^
+    --add-data "%CD%\assets\chevron_down.svg;assets" ^
+    --add-data "%CD%\assets\chevron_down_disabled.svg;assets" ^
+    --add-data "%CD%\assets\chevron_up.svg;assets" ^
+    --add-data "%CD%\assets\chevron_up_disabled.svg;assets" ^
+    --add-data "%CD%\src\kajizmo_core\infrastructure\persistence\default_profile.cov;kajizmo_core\infrastructure\persistence" ^
     --hidden-import win32com.client ^
     --hidden-import pythoncom ^
     --hidden-import pywintypes ^
