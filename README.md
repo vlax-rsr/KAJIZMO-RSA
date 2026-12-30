@@ -5,7 +5,6 @@
 ![PySide6](https://img.shields.io/badge/GUI-PySide6-41CD52?style=flat-square&logo=qt&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 ![Robot](https://img.shields.io/badge/Autodesk%20Robot-2026%20(RobotOM%2026.0)-0696D7?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-7%20passed-1E7A46?style=flat-square)
 ![Download](https://img.shields.io/badge/T%C3%A9l%C3%A9chargement-build_exe.bat%20%2F%20ZIP-24508A?style=flat-square)
 
 > **Plateforme modulaire pour Autodesk Robot Structural Analysis Professional 2026** (`PySide6` + `RobotOM 26.0`)
