@@ -61,8 +61,19 @@ echo [3/4] Compilation de KAJIZMO-RSA.exe (standalone)...
     --hidden-import pythoncom ^
     --hidden-import pywintypes ^
     --hidden-import ezdxf ^
+    --hidden-import ezdxf.recover ^
+    --hidden-import logging.handlers ^
+    --hidden-import shutil ^
+    --hidden-import tempfile ^
     --hidden-import kajizmo_core ^
     --hidden-import kajizmo_core.domain.models ^
+    --hidden-import kajizmo_core.domain.models.poteaux ^
+    --hidden-import kajizmo_core.domain.models.poutres ^
+    --hidden-import kajizmo_core.domain.models.operation_report ^
+    --hidden-import kajizmo_core.domain.models.project_preferences ^
+    --hidden-import kajizmo_core.domain.models.robot_load_case ^
+    --hidden-import kajizmo_core.domain.models.robot_norm_info ^
+    --hidden-import kajizmo_core.domain.models.robot_project_info ^
     --hidden-import kajizmo_core.infrastructure.robot.robot_structure_extractor ^
     --hidden-import kajizmo_core.infrastructure.robot.robot_section_assigner ^
     --hidden-import kajizmo_core.infrastructure.robot.robot_load_case_manager ^
