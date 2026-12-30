@@ -86,8 +86,8 @@ QToolButton#MenuDots:pressed {{
 QStatusBar {{
     background-color: {BLANC};
     border-top: 2px solid {LINE};
-    min-height: 32px;
-    padding: 2px 8px;
+    min-height: 36px;
+    padding: 3px 16px;
 }}
 
 QStatusBar::item {{
@@ -237,6 +237,22 @@ QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
     background-color: {HOVER_FILL};
     color: {MUTED};
+}}
+
+QTableWidget QComboBox {{
+    border: 1px solid {TILE_BORDER};
+    border-radius: 5px;
+    padding: 1px 20px 1px 8px;
+    min-height: 20px;
+    background-color: {BLANC};
+}}
+
+QTableWidget QComboBox::drop-down {{
+    width: 18px;
+}}
+
+QTableWidget QComboBox:focus {{
+    border-color: {NAVY_HOVER};
 }}
 
 QTableWidget QSpinBox, QTableWidget QDoubleSpinBox {{

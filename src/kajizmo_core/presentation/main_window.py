@@ -243,9 +243,9 @@ class MainWindow(QMainWindow):
         self._progress_bar.setTextVisible(True)
         self._progress_bar.setFormat("%p%")
         self._progress_bar.setStyleSheet(
-            "QProgressBar { background-color: #DDE5EC; border: none; border-radius: 7px; "
+            "QProgressBar { background-color: #E6ECF1; border: 1px solid #C8D5E1; border-radius: 7px; "
             "font-size: 10px; font-weight: 700; color: #17365D; text-align: center; }"
-            "QProgressBar::chunk { background-color: #24508A; border-radius: 7px; }"
+            "QProgressBar::chunk { background-color: #9EC0E2; border-radius: 6px; }"
         )
         self._progress_bar.setVisible(False)
         self._progress_slot = QWidget()
@@ -283,10 +283,19 @@ class MainWindow(QMainWindow):
         self._btn_pref_warning.setCursor(Qt.CursorShape.PointingHandCursor)
         self._btn_pref_warning.clicked.connect(self._open_preferences_dialog)
 
+        left_pad = QWidget()
+        left_pad.setFixedWidth(10)
+        status_gap = QWidget()
+        status_gap.setFixedWidth(8)
+        right_pad = QWidget()
+        right_pad.setFixedWidth(10)
+        self._status_bar.addWidget(left_pad)
         self._status_bar.addWidget(self._lbl_status)
         self._status_bar.addWidget(self._lbl_project, stretch=1)
         self._status_bar.addPermanentWidget(self._lbl_calc_status)
+        self._status_bar.addPermanentWidget(status_gap)
         self._status_bar.addPermanentWidget(self._btn_pref_warning)
+        self._status_bar.addPermanentWidget(right_pad)
 
     # --- Chargement des extensions ---
 
@@ -396,7 +405,7 @@ class MainWindow(QMainWindow):
 
         if connected:
             self._status_bar.setStyleSheet(
-                f"QStatusBar {{ background-color: #FFFFFF; border-top: 2px solid {SUCCESS}; min-height: 32px; padding: 2px 8px; }}"
+                f"QStatusBar {{ background-color: #FFFFFF; border-top: 2px solid {SUCCESS}; min-height: 36px; padding: 3px 16px; }}"
             )
             self._lbl_status.setText("● CONNECTÉ")
             self._lbl_status.setStyleSheet(
@@ -405,7 +414,7 @@ class MainWindow(QMainWindow):
             )
         else:
             self._status_bar.setStyleSheet(
-                f"QStatusBar {{ background-color: #FFFFFF; border-top: 2px solid {VERMILLON}; min-height: 32px; padding: 2px 8px; }}"
+                f"QStatusBar {{ background-color: #FFFFFF; border-top: 2px solid {VERMILLON}; min-height: 36px; padding: 3px 16px; }}"
             )
             self._lbl_status.setText("○ DÉCONNECTÉ")
             self._lbl_status.setStyleSheet(
