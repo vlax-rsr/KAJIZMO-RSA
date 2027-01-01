@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
+from time import perf_counter
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import (
@@ -49,6 +50,7 @@ from kajizmo_core.infrastructure.logging_config import (
     setup_logging,
     shutdown_logging,
 )
+from kajizmo_core.infrastructure.performance import measure_operation
 from kajizmo_core.infrastructure.persistence.profile_store import ProfileStore
 from kajizmo_core.infrastructure.reporting.report_writer import ReportWriter
 from kajizmo_core.infrastructure.robot.robot_connector import (
@@ -146,6 +148,9 @@ class MainWindow(QMainWindow):
         self._current_project_name: str | None = None
         self._current_norm_name: str | None = None
         self._loaded_extensions: list[LoadedExtension] = []
+        self._updated_widgets: set[QWidget] = set()
+        self._refreshing = False
+        self._connecting = False
 
         self.setWindowTitle("KAJIZMO - RSA")
         icon_path = self._base_dir / "assets" / "kajizmo_rsa.ico"
@@ -156,8 +161,11 @@ class MainWindow(QMainWindow):
         self.resize(1100, 740)
         self.setMinimumSize(820, 580)
 
-        self._build_ui()
-        self._load_all_extensions()
+        with measure_operation("STARTUP", "BUILD_UI"):
+            self._build_ui()
+        with measure_operation("STARTUP", "LOAD_EXTENSIONS"):
+            self._load_all_extensions()
+        self._module_tabs.currentChanged.connect(self._on_tab_changed)
         self._update_connection_ui(connected=False)
 
     def _build_ui(self) -> None:
@@ -314,7 +322,7 @@ class MainWindow(QMainWindow):
             is_connected_fn=lambda: self._connector.is_connected,
             get_project_name_fn=lambda: self._current_project_name,
             get_norm_name_fn=lambda: self._current_norm_name,
-            notify_model_changed_fn=self._update_calc_indicator,
+            notify_model_changed_fn=self._on_model_changed,
             report_progress_fn=self.set_progress,
         )
 
@@ -372,7 +380,7 @@ class MainWindow(QMainWindow):
             self._module_tabs.addTab(widget, ext.manifest.tab_title)
             signal = getattr(widget, "model_status_changed", None)
             if signal is not None and hasattr(signal, "connect"):
-                signal.connect(self._update_calc_indicator)
+                signal.connect(self._on_model_changed)
 
     def _active_widgets(self) -> list[QWidget]:
         return [
@@ -485,14 +493,73 @@ class MainWindow(QMainWindow):
             )
 
     def _on_connect(self) -> None:
-        self.set_progress(15, "Connexion à Robot Structural Analysis…")
+        if self._connecting or self._connector.is_connected:
+            return
+        self._connecting = True
+        self._btn_connect.setEnabled(False)
         try:
-            self._connector.connect()
-            self._on_refresh()
+            self.set_progress(15, "Connexion à Robot Structural Analysis…")
+            self._updated_widgets.clear()
+            with self._measure_step("CONNECT"):
+                self._connector.connect()
+            with measure_operation("SESSION", "INITIAL_REFRESH"):
+                self._refresh_session(all_tabs=False)
         except RobotConnectorError as err:
             self.set_progress(-1)
             QMessageBox.warning(self, "Connexion impossible", str(err))
             self._update_connection_ui(False)
+        finally:
+            self._connecting = False
+            self._btn_connect.setEnabled(not self._connector.is_connected)
+
+    def _measure_step(self, step: str):
+        return measure_operation("SESSION", step)
+
+    def _on_model_changed(self) -> None:
+        # Les autres onglets seront relus à leur prochaine ouverture.
+        source = self.sender()
+        self._updated_widgets.clear()
+        if source in self._active_widgets():
+            self._updated_widgets.add(source)
+        for widget in self._active_widgets():
+            if widget is not source:
+                fn = getattr(widget, "on_model_changed", None)
+                if callable(fn):
+                    with measure_operation("EXT", f"{type(widget).__name__}.MODEL_CHANGED"):
+                        fn()
+        self._update_calc_indicator()
+
+    def _on_tab_changed(self, _index: int) -> None:
+        widget = self._module_tabs.currentWidget()
+        if (
+            self._refreshing or not self._connector.is_connected
+            or widget not in self._active_widgets() or widget in self._updated_widgets
+        ):
+            return
+        self._refreshing = True
+        try:
+            self.set_progress(None, "Actualisation de l’onglet…")
+            self._refresh_widget(widget)
+            self.set_progress(100, "Onglet actualisé")
+            self.clear_progress_later(900)
+        finally:
+            self._refreshing = False
+
+    def _refresh_widget(self, widget: QWidget) -> None:
+        fn = getattr(widget, "on_refresh", None)
+        if callable(fn):
+            try:
+                with self._measure_step(f"TAB_{type(widget).__name__}"):
+                    fn()
+            except Exception as err:  # noqa: BLE001
+                self._updated_widgets.discard(widget)
+                log_event(
+                    self._logger, logging.WARNING,
+                    f"Erreur on_refresh() sur {type(widget).__name__}: {err}",
+                    mission="EXT", step="REFRESH",
+                )
+                return
+        self._updated_widgets.add(widget)
 
     def _on_calculate(self) -> None:
         if not self._connector.is_connected:
@@ -500,7 +567,8 @@ class MainWindow(QMainWindow):
         try:
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             self.set_progress(None, "Calcul Robot en cours…")
-            ok = self._extractor.calculate_model()
+            with measure_operation("SESSION", "CALCULATE"):
+                ok = self._extractor.calculate_model()
             self.set_progress(100, "Calcul terminé" if ok else "Calcul incomplet")
         except Exception as err:  # noqa: BLE001
             self.set_progress(-1)
@@ -525,16 +593,32 @@ class MainWindow(QMainWindow):
             )
 
     def _on_refresh(self) -> None:
-        if not self._connector.is_connected:
+        with measure_operation("SESSION", "REFRESH_ALL"):
+            self._refresh_session(all_tabs=True)
+
+    def _refresh_session(self, *, all_tabs: bool) -> None:
+        if not self._connector.is_connected or self._refreshing:
             return
+        self._refreshing = True
+        initial_widget = self._module_tabs.currentWidget()
+        try:
+            self._refresh_session_content(all_tabs=all_tabs)
+        finally:
+            self._refreshing = False
+            if self._module_tabs.currentWidget() is not initial_widget:
+                QTimer.singleShot(0, lambda: self._on_tab_changed(self._module_tabs.currentIndex()))
+
+    def _refresh_session_content(self, *, all_tabs: bool) -> None:
         try:
             self.set_progress(10, "Lecture des informations du projet…")
-            proj = self._project_mgr.get_project_info()
+            with self._measure_step("PROJECT"):
+                proj = self._project_mgr.get_project_info()
             self._current_project_name = proj.file_name or "(non enregistré)"
             self._lbl_project.setText(f"Projet : {self._current_project_name}")
 
             self.set_progress(25, "Lecture de la norme active…")
-            norm = self._norm_mgr.get_norm_info()
+            with self._measure_step("NORM"):
+                norm = self._norm_mgr.get_norm_info()
             self._current_norm_name = norm.combination_norm_name
         except (RobotConnectorError, RobotProjectError, RobotNormError) as err:
             self.set_progress(-1)
@@ -542,30 +626,23 @@ class MainWindow(QMainWindow):
             return
 
         self._update_connection_ui(True)
-        widgets = self._active_widgets()
+        widgets = self._active_widgets() if all_tabs else [self._module_tabs.currentWidget()]
         total = max(1, len(widgets))
         for idx, widget in enumerate(widgets, start=1):
             pct = 30 + int(55 * idx / total)
             self.set_progress(pct, f"Actualisation de l'onglet {idx}/{total}…")
-            fn = getattr(widget, "on_refresh", None)
-            if callable(fn):
-                try:
-                    fn()
-                except Exception as err:  # noqa: BLE001
-                    log_event(
-                        self._logger,
-                        logging.WARNING,
-                        f"Erreur on_refresh() sur {type(widget).__name__}: {err}",
-                        mission="EXT",
-                        step="REFRESH",
-                    )
+            if widget in self._active_widgets():
+                self._refresh_widget(widget)
         self.set_progress(92, "Vérification des préférences et de l'état du calcul…")
-        self._update_preferences_indicator()
-        self._update_calc_indicator()
+        with self._measure_step("PREFERENCES"):
+            self._update_preferences_indicator()
+        with self._measure_step("CALC_STATUS"):
+            self._update_calc_indicator()
         self.set_progress(100, "Interface actualisée")
         self.clear_progress_later(900)
 
     def _on_disconnect(self) -> None:
+        self._updated_widgets.clear()
         for widget in self._active_widgets():
             fn = getattr(widget, "on_disconnect", None)
             if callable(fn):
@@ -634,8 +711,9 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
-def run_gui() -> int:
+def run_gui(*, started_at: float | None = None) -> int:
     """Point d'entrée de l'interface graphique PySide6 avec écran de démarrage."""
+    gui_started = perf_counter()
     from kajizmo_core.presentation.splash import KajizmoSplashScreen
 
     base_dir = _runtime_base_dir()
@@ -647,19 +725,32 @@ def run_gui() -> int:
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
 
+    log_info = setup_logging(base_dir / "logs", console_level=logging.WARNING)
+    if started_at is not None:
+        log_event(get_logger("startup"), logging.INFO, "Imports et initialisation avant journalisation",
+                  mission="STARTUP", step="PRE_LOGGING", duration_ms=(perf_counter() - started_at) * 1000)
     splash = KajizmoSplashScreen(base_dir)
     splash.show()
     splash.set_step(15, "Initialisation des journaux…")
-    log_info = setup_logging(base_dir / "logs", console_level=logging.WARNING)
     splash.set_step(45, "Chargement du noyau et des extensions…")
-    window = MainWindow(
-        base_dir=base_dir,
-        logs_dir=log_info.logs_dir,
-        session_id=log_info.session_id,
-    )
+    with measure_operation("STARTUP", "MAIN_WINDOW"):
+        window = MainWindow(
+            base_dir=base_dir,
+            logs_dir=log_info.logs_dir,
+            session_id=log_info.session_id,
+        )
     splash.set_step(100, "Prêt")
     window.show()
-    QTimer.singleShot(450, splash.close)
+    startup_start = started_at if started_at is not None else gui_started
+    log_event(get_logger("startup"), logging.INFO, "Fenêtre affichée", mission="STARTUP",
+              step="WINDOW_SHOWN", duration_ms=(perf_counter() - startup_start) * 1000)
+
+    def finish_splash():
+        splash.close()
+        log_event(get_logger("startup"), logging.INFO, "Écran de démarrage fermé", mission="STARTUP",
+                  step="SPLASH_CLOSED", duration_ms=(perf_counter() - startup_start) * 1000)
+
+    QTimer.singleShot(450, finish_splash)
     try:
         return app.exec()
     finally:

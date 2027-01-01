@@ -43,6 +43,34 @@ QLabel {{
     background: transparent;
 }}
 
+QCheckBox {{
+    spacing: 7px;
+    background: transparent;
+}}
+
+QCheckBox::indicator, QAbstractItemView::indicator {{
+    width: 16px;
+    height: 16px;
+    border: 1px solid {TILE_BORDER};
+    border-radius: 4px;
+    background-color: {BLANC};
+}}
+
+QCheckBox::indicator:hover, QAbstractItemView::indicator:hover {{
+    border-color: {NAVY_HOVER};
+}}
+
+QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {{
+    border-color: {NAVY};
+    background-color: {NAVY};
+    image: url(__CHECKMARK__);
+}}
+
+QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled {{
+    border-color: {LINE};
+    background-color: {FOND};
+}}
+
 QFrame#HeaderBar {{
     background: qlineargradient(
         x1: 0, y1: 0, x2: 0, y2: 1,
@@ -465,6 +493,7 @@ def build_stylesheet(assets_dir: Path | None = None) -> str:
 
     return (
         KAJIZMO_STYLESHEET
+        .replace("__CHECKMARK__", _url("checkmark.svg"))
         .replace("__CHEVRON_DOWN__", _url("chevron_down.svg"))
         .replace("__CHEVRON_DOWN_DISABLED__", _url("chevron_down_disabled.svg"))
         .replace("__CHEVRON_UP__", _url("chevron_up.svg"))

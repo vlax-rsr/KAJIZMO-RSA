@@ -19,21 +19,10 @@ from PySide6.QtWidgets import (
 
 from checker import NoeudIsole, RapportNoeudsIsoles, analyser_noeuds_isoles, supprimer_noeuds
 from kajizmo_core.presentation.theme import MUTED, NAVY, SUCCESS, VERMILLON
-
-
-class _ClickableHeader(QFrame):
-    """Barre d'en-tête accordéon cliquable pour déplier/replier les détails."""
-
-    clicked = Signal()
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-
-    def mousePressEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-        super().mousePressEvent(event)
+from section_appuis import SectionAppuisBase
+from section_bardages import SectionBardages
+from section_materiaux import SectionMateriaux
+from entete_repliable import EnteteRepliable
 
 
 class VerificationModeleTab(QWidget):
@@ -47,6 +36,8 @@ class VerificationModeleTab(QWidget):
         self._rapport: RapportNoeudsIsoles | None = None
         self._expanded = False
         self._syncing_table = False
+        self._analyzing = False
+        self._analysed = False
 
         self._build_ui()
         self.set_connected(False)
@@ -56,6 +47,10 @@ class VerificationModeleTab(QWidget):
         root.setContentsMargins(12, 12, 12, 12)
         root.setSpacing(10)
 
+        title = QLabel("Vérification du modèle")
+        title.setStyleSheet(f"color: {NAVY}; font-size: 15px; font-weight: 700;")
+        root.addWidget(title)
+
         # Carte accordéon : Nœuds isolés
         self._card = QFrame()
         self._card.setObjectName("Card")
@@ -64,7 +59,7 @@ class VerificationModeleTab(QWidget):
         card_layout.setSpacing(0)
 
         # En-tête cliquable (flèche + titre + compteur + sous-titre | Supprimer à droite)
-        self._header = _ClickableHeader()
+        self._header = EnteteRepliable()
         self._header.clicked.connect(self._toggle_details)
         hdr_layout = QHBoxLayout(self._header)
         hdr_layout.setContentsMargins(14, 12, 14, 12)
@@ -101,6 +96,10 @@ class VerificationModeleTab(QWidget):
 
         hdr_layout.addLayout(text_col, stretch=1)
 
+        self._btn_analyse = QPushButton("Analyser")
+        self._btn_analyse.setObjectName("PrimaryButton")
+        self._btn_analyse.clicked.connect(self._analyser_noeuds)
+        hdr_layout.addWidget(self._btn_analyse)
         self._btn_delete = QPushButton("Supprimer")
         self._btn_delete.setObjectName("DangerButton")
         self._btn_delete.setEnabled(False)
@@ -149,6 +148,19 @@ class VerificationModeleTab(QWidget):
 
         card_layout.addWidget(self._details_widget, stretch=1)
         root.addWidget(self._card)
+        # Carte accordéon : Appuis à la base
+        self._appuis = SectionAppuisBase(self._context)
+        self._appuis.toggled.connect(self._update_stretch)
+        self._appuis.model_status_changed.connect(self._on_appuis_changed)
+        root.addWidget(self._appuis)
+        self._bardages = SectionBardages(self._context)
+        self._bardages.toggled.connect(self._update_stretch)
+        self._bardages.model_status_changed.connect(self._on_appuis_changed)
+        root.addWidget(self._bardages)
+        self._materiaux = SectionMateriaux(self._context)
+        self._materiaux.toggled.connect(self._update_stretch)
+        self._materiaux.model_status_changed.connect(self._on_appuis_changed)
+        root.addWidget(self._materiaux)
         self._stretch_item_idx = root.count()
         root.addStretch(1)
 
@@ -156,29 +168,72 @@ class VerificationModeleTab(QWidget):
 
     def set_connected(self, connected: bool) -> None:
         if not connected:
-            self._rapport = None
-            self._table.setRowCount(0)
-            self._lbl_dot.setText("○")
-            self._lbl_dot.setStyleSheet(f"color: {MUTED}; font-size: 13px; font-weight: 700;")
+            self._invalidate_analysis()
+            self._appuis.reinitialiser()
+        self._appuis.set_connected(connected)
+        self._bardages.set_connected(connected)
+        self._materiaux.set_connected(connected)
+        self._btn_analyse.setEnabled(connected and not self._analyzing)
+        if not connected:
             self._lbl_count.setText("Connectez Robot pour analyser")
-            self._lbl_count.setStyleSheet(f"color: {MUTED}; font-size: 12px; font-weight: 600;")
-            self._btn_delete.setEnabled(False)
 
     def on_refresh(self) -> None:
-        if not self._context.is_connected_fn():
+        # Le rafraîchissement global invalide les résultats sans lancer de lecture lourde.
+        self._invalidate_analysis()
+        self._materiaux.rafraichir()
+
+    def on_model_changed(self) -> None:
+        self._invalidate_analysis()
+        self._materiaux.rafraichir()
+
+    def _invalidate_analysis(self) -> None:
+        self._analysed = False
+        self._rapport = None
+        self._table.setRowCount(0)
+        self._btn_delete.setEnabled(False)
+        self._lbl_dot.setText("○")
+        self._lbl_dot.setStyleSheet(f"color: {MUTED}; font-size: 13px; font-weight: 700;")
+        self._lbl_count.setText("À analyser")
+        self._lbl_count.setStyleSheet(f"color: {MUTED}; font-size: 12px; font-weight: 600;")
+        self._appuis.invalider()
+        self._btn_analyse.setText("Analyser")
+        self._bardages.invalider()
+
+    def _on_appuis_changed(self) -> None:
+        self._invalidate_analysis()
+        self.model_status_changed.emit()
+
+    def _analyser_noeuds(self) -> None:
+        if not self._context.is_connected_fn() or self._analyzing:
             return
+        self._analyzing = True
+        self._btn_analyse.setEnabled(False)
+        self._rapport = None
+        self._table.setRowCount(0)
+        self._btn_delete.setEnabled(False)
+        try:
+            self._analysed = self._refresh_isolated()
+            self._btn_analyse.setText("Réanalyser" if self._analysed else "Analyser")
+        finally:
+            self._analyzing = False
+            self._btn_analyse.setEnabled(self._context.is_connected_fn())
+            self._context.report_progress_fn(-1, "")
+
+    def _refresh_isolated(self) -> bool:
         try:
             self._context.report_progress_fn(None, "Vérification des nœuds isolés…")
             structure = self._context.connector.application.Project.Structure
             self._rapport = analyser_noeuds_isoles(structure)
             self._populate_table(self._rapport.noeuds_isoles)
             self._update_summary()
+            return True
         except Exception as err:  # noqa: BLE001
             self._lbl_dot.setText("⚠")
             self._lbl_dot.setStyleSheet(f"color: {VERMILLON}; font-size: 13px; font-weight: 700;")
             self._lbl_count.setText(f"Erreur de lecture : {err}")
             self._lbl_count.setStyleSheet(f"color: {VERMILLON}; font-size: 12px; font-weight: 600;")
             self._btn_delete.setEnabled(False)
+            return False
 
     def on_disconnect(self) -> None:
         self.set_connected(False)
@@ -189,10 +244,16 @@ class VerificationModeleTab(QWidget):
         self._expanded = not self._expanded
         self._details_widget.setVisible(self._expanded)
         self._lbl_arrow.setText("▾" if self._expanded else "▸")
+        self._update_stretch()
+
+    def _update_stretch(self) -> None:
         root = self.layout()
         if isinstance(root, QVBoxLayout):
             root.setStretchFactor(self._card, 1 if self._expanded else 0)
-            root.setStretch(self._stretch_item_idx, 0 if self._expanded else 1)
+            root.setStretchFactor(self._appuis, 1 if self._appuis.expanded else 0)
+            root.setStretchFactor(self._bardages, 1 if self._bardages.expanded else 0)
+            ouvert = self._expanded or self._appuis.expanded or self._bardages.expanded
+            root.setStretch(self._stretch_item_idx, 0 if ouvert else 1)
 
     def _populate_table(self, noeuds: tuple[NoeudIsole, ...]) -> None:
         self._syncing_table = True
@@ -310,8 +371,8 @@ class VerificationModeleTab(QWidget):
                 except Exception:  # noqa: BLE001
                     pass
 
+        self._invalidate_analysis()
         self.model_status_changed.emit()
-        self.on_refresh()
         self._context.report_progress_fn(100, f"{supprimes} nœud(s) supprimé(s)")
         QTimer.singleShot(1000, lambda: self._context.report_progress_fn(-1, ""))
 

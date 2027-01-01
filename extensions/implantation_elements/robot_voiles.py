@@ -99,42 +99,20 @@ def _panneaux_existants(robot: Robot) -> list[list[tuple[float, float, float]]]:
         coins = _coins_panneau(objet)
         if coins is not None:
             panneaux.append(coins)
+    log.debug(
+        "Objets présents dans Robot : %s (%s panneaux, %s autres objets/barres)",
+        tous.Count, len(panneaux), tous.Count - len(panneaux),
+    )
     return panneaux
 
 
-def _diagnostic(robot: Robot) -> None:
-    """Lecture seule : note dans le journal (niveau DEBUG) un résumé des objets existants."""
-    try:
-        tous = robot.app.Project.Structure.Objects.GetAll()
-        details = []
-        nb_autres = 0
-        for i in range(1, tous.Count + 1):
-            objet = tous.Get(i)
-            coins = _coins_panneau(objet)
-            if coins is None:
-                nb_autres += 1
-            else:
-                numero = objet.Number
-                arrondis = [(round(x, 3), round(y, 3), round(z, 3)) for x, y, z in coins]
-                details.append((numero, arrondis))
-        log.debug(
-            "Objets présents dans Robot : %s (%s panneaux, %s autres objets/barres)",
-            tous.Count, len(details), nb_autres,
-        )
-        for numero, arrondis in details[:50]:
-            log.debug("Panneau %s | coins %s", numero, arrondis)
-    except Exception as err:  # noqa: BLE001
-        log.warning("Lecture des objets de Robot impossible : %s", err)
-
-
-def deja_presents(robot: Robot, voiles, etage: Etage) -> set[str]:
+def deja_presents(robot: Robot, voiles, etage: Etage, *, panneaux=None) -> set[str]:
     """Noms (v.nom) des voiles du plan qui ont déjà un panneau aux mêmes 4 sommets.
 
     La détection est purement géométrique : elle reconnaît aussi bien les voiles
     créés par l'application (dont Name reste vide) que ceux dessinés à la main.
     """
-    _diagnostic(robot)
-    existants = _panneaux_existants(robot)
+    existants = _panneaux_existants(robot) if panneaux is None else panneaux
     return {
         v.nom for v in voiles
         if any(_contient_coins(pts, _coins_voile(v, etage)) for pts in existants)
@@ -188,6 +166,7 @@ def creer(robot: Robot, voiles, etage: Etage, materiau: str, bilan: Bilan) -> Bi
         if etage.est_base:
             robot._preparer_appui(bilan)
         noms_epaisseurs: dict[int, str] = {}
+        crees_ids: list[int] = []
         for v in a_creer:
             try:
                 if v.e_cm not in noms_epaisseurs:
@@ -215,6 +194,8 @@ def creer(robot: Robot, voiles, etage: Etage, materiau: str, bilan: Bilan) -> Bi
                     v.nom, numero, noms_epaisseurs[v.e_cm], coins,
                 )
                 bilan.voiles_crees += 1
+                crees_ids.append(numero)
+                bilan.voiles_ids.append(numero)
                 if etage.est_base:
                     # Le bord 1 correspond au premier segment (points 1 -> 2), donc au bas.
                     objet.Main.Edges.Get(1).SetLabel(lt_appui, APPUI)
@@ -223,6 +204,7 @@ def creer(robot: Robot, voiles, etage: Etage, materiau: str, bilan: Bilan) -> Bi
             except Exception as err:  # noqa: BLE001
                 log.exception("%s : échec", v.nom)
                 bilan.erreurs.append(f"{v.nom} : {err}")
+        robot.affecter_etage(etage, crees_ids)
     finally:
         app.Interactive = interactif
         app.Project.ViewMngr.Refresh()

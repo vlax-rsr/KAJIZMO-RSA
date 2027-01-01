@@ -36,11 +36,13 @@ class ImplantationTab(QWidget):
         layout.addWidget(self._inner)
 
     def set_connected(self, connected: bool) -> None:
-        if connected:
-            self._inner.connecter()
-        else:
+        # La lecture du modèle est effectuée par on_refresh à l'ouverture de l'onglet.
+        if not connected:
             self._inner._robot = None
             self._inner._etages = []
+            self._inner._cache_robot = None
+            self._inner._historique.clear()
+            self._inner._maj_bouton_annuler()
             self._inner.etat_robot.setText("Non connecté — utilisez « Connecter » en haut.")
             self._inner._actualiser()
 

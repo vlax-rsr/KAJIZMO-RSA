@@ -12,6 +12,7 @@
 
 ### Documentation complète
 - **[Guide d’utilisation détaillé](docs/GUIDE_UTILISATION.md)** — fonctionnement pas à pas de chaque menu, bouton, tableau, réglage `.cov` et extension.
+- **[Mesure des performances](docs/PROFILAGE.md)** — lecture des journaux et synthèse des durées.
 
 ---
 

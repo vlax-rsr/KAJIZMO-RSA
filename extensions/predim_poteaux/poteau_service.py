@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from kajizmo_core.infrastructure.performance import timed_operation
+
 from collections.abc import Callable
 from typing import Protocol
 
@@ -59,6 +61,7 @@ class PoteauService:
     def calculer_modele(self) -> bool:
         return self._extractor.calculate_model()
 
+    @timed_operation("POTEAUX", "EXTRAIRE_MODELE")
     def extraire_modele(
         self,
         progress_callback: Callable[[int, str], None] | None = None,
@@ -92,6 +95,7 @@ class PoteauService:
     ) -> ResultatValidationSection:
         return valider_section_utilisateur(largeur_cm, hauteur_cm, aire_min_cm2)
 
+    @timed_operation("POTEAUX", "REAFFECTER_SECTIONS")
     def reaffecter_sections(
         self,
         choix_valides: list[tuple[int, float, float]],

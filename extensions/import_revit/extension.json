@@ -1,0 +1,9 @@
+{
+  "id": "import_revit",
+  "tab_title": "Import Revit",
+  "version": "0.2.0",
+  "order": 12,
+  "enabled": true,
+  "entry": "create_tab",
+  "description": "Import multi-niveaux d'un projet Revit (projet_kajizmo.json généré par AxesCoffrage) dans Robot."
+}

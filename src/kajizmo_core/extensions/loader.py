@@ -22,6 +22,7 @@ from kajizmo_core.extensions.contract import (
     LoadedExtension,
 )
 from kajizmo_core.infrastructure.logging_config import get_logger, log_event
+from kajizmo_core.infrastructure.performance import measure_operation
 
 
 def _parse_manifest(folder: Path) -> ExtensionManifest:
@@ -107,7 +108,8 @@ def load_extensions(
 ) -> list[LoadedExtension]:
     """Découvre et charge toutes les extensions valides de ``extensions_dir``."""
     logger = get_logger("extensions.loader")
-    manifests, results = discover_manifests(extensions_dir)
+    with measure_operation("EXT", "DISCOVERY"):
+        manifests, results = discover_manifests(extensions_dir)
 
     for manifest in manifests:
         if not manifest.enabled:
@@ -122,14 +124,16 @@ def load_extensions(
             continue
 
         try:
-            module = _import_extension_module(manifest)
+            with measure_operation("EXT", f"{manifest.id}.IMPORT"):
+                module = _import_extension_module(manifest)
             entry_fn = getattr(module, manifest.entry, None)
             if not callable(entry_fn):
                 raise AttributeError(
                     f"Point d'entrée {manifest.entry!r} absent ou non appelable."
                 )
-            context = context_factory(manifest.folder)
-            widget = entry_fn(context)
+            with measure_operation("EXT", f"{manifest.id}.CREATE"):
+                context = context_factory(manifest.folder)
+                widget = entry_fn(context)
             results.append(
                 LoadedExtension(
                     manifest=manifest,

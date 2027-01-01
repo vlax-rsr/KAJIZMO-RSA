@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from kajizmo_core.infrastructure.performance import timed_operation
+
 from collections.abc import Callable
 from typing import Protocol
 
@@ -47,6 +49,7 @@ class PoutreService:
         self._extractor = extractor
         self._assigner = assigner
 
+    @timed_operation("POUTRES", "EXTRAIRE_MODELE")
     def extraire_modele(
         self,
         progress_callback: Callable[[int, str], None] | None = None,
@@ -56,6 +59,7 @@ class PoutreService:
             include_forces=False,
         )
 
+    @timed_operation("POUTRES", "ANALYSER_FILES")
     def analyser_files(self, modele: ModeleStructurel) -> tuple[FilePoutre, ...]:
         return analyser_files_poutres(modele)
 
@@ -67,6 +71,7 @@ class PoutreService:
     ) -> ResultatValidationPoutre:
         return valider_section_poutre(largeur_cm, hauteur_cm, h_min_cm)
 
+    @timed_operation("POUTRES", "REAFFECTER_SECTIONS")
     def reaffecter_sections(
         self,
         choix_valides: list[tuple[int, float, float]],

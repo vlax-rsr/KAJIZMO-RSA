@@ -6,6 +6,8 @@ Ne modifie jamais le modèle Robot et ne ferme jamais Robot.
 
 from __future__ import annotations
 
+from kajizmo_core.infrastructure.performance import timed_operation
+
 import logging
 from collections.abc import Callable
 
@@ -143,6 +145,7 @@ class RobotStructureExtractor:
                 del results
         return available
 
+    @timed_operation("ROBOT", "CALCULATE_MODEL")
     def calculate_model(self) -> bool:
         """Lance le calcul dans Robot via CalcEngine.Calculate() et vérifie les résultats."""
         proj_info = self._project_manager.get_project_info()
@@ -174,6 +177,7 @@ class RobotStructureExtractor:
         )
         return ok
 
+    @timed_operation("ROBOT", "EXTRACT_MODEL")
     def extract_model(
         self,
         progress_callback: Callable[[int, str], None] | None = None,

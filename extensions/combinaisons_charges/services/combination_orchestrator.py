@@ -11,6 +11,8 @@ Ce module ne dépend ni de RobotOM, ni de pywin32, ni de PySide6.
 
 from __future__ import annotations
 
+from kajizmo_core.infrastructure.performance import timed_operation
+
 import logging
 import time
 from collections.abc import Iterable, Mapping
@@ -99,6 +101,7 @@ class CombinationOrchestrator:
                     exc_info=True,
                 )
 
+    @timed_operation("COMBINAISONS", "CREATE_CUSTOM_COMBINATION")
     def create_custom_combination(
         self,
         *,
@@ -191,6 +194,7 @@ class CombinationOrchestrator:
             self._emit_report(report)
             return report
 
+    @timed_operation("COMBINAISONS", "GENERATE_BAEL_CODE_COMBINATIONS")
     def generate_bael_code_combinations(
         self,
         *,
@@ -411,6 +415,7 @@ class CombinationOrchestrator:
         finally:
             self._custom_manager = prev_custom_mgr
 
+    @timed_operation("COMBINAISONS", "CREATE_MANUAL_ELU")
     def create_manual_elu(
         self,
         *,
@@ -440,6 +445,7 @@ class CombinationOrchestrator:
             norm_name=norm_name,
         )
 
+    @timed_operation("COMBINAISONS", "CREATE_MANUAL_ELS")
     def create_manual_els(
         self,
         *,

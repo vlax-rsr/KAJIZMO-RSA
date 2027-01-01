@@ -1,9 +1,9 @@
 {
   "id": "implantation_elements",
   "tab_title": "Implantation des éléments",
-  "version": "0.4.0",
+  "version": "0.7.0",
   "order": 10,
   "enabled": true,
   "entry": "create_tab",
-  "description": "Lecture DWG (LibreDWG + ezdxf), prédimensionnement géométrique et implantation des poteaux, voiles et poutres dans Robot."
+  "description": "Lecture DWG (LibreDWG + ezdxf), prédimensionnement géométrique et implantation des poteaux, voiles, poutres et dalles dans Robot."
 }

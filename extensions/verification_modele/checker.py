@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from kajizmo_core.infrastructure.performance import timed_operation
+
 import logging
 from dataclasses import dataclass
 
@@ -107,6 +109,7 @@ def _noeud_sur_panneau(
     return False
 
 
+@timed_operation("VERIFICATION", "ANALYSER_NOEUDS_ISOLES")
 def analyser_noeuds_isoles(structure) -> RapportNoeudsIsoles:
     """Inspecte en lecture seule la structure Robot et liste les nœuds isolés."""
     nodes_col = structure.Nodes.GetAll()
@@ -150,6 +153,7 @@ def analyser_noeuds_isoles(structure) -> RapportNoeudsIsoles:
     )
 
 
+@timed_operation("VERIFICATION", "SUPPRIMER_NOEUDS")
 def supprimer_noeuds(structure, node_ids: list[int]) -> tuple[int, list[str]]:
     """Supprime les nœuds demandés dans Robot et retourne (nb_supprimes, erreurs)."""
     logger = get_logger("verification_modele")

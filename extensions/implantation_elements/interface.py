@@ -14,10 +14,12 @@ from PySide6.QtWidgets import (
 
 from lecture_dwg import ErreurDwg, Plan, lire_plan
 import predim
+import robot_dalles
 import robot_poutres
 import robot_voiles
 from journal import demarrer, log
 from robot_poteaux import Robot
+from kajizmo_core.infrastructure.performance import measure_operation, timed_operation
 
 GRIS_PRESENT = QColor("#B0B0B0")
 BLEU = QColor("#1F3A5F")
@@ -194,6 +196,8 @@ class Fenetre(QWidget):
         self._poteau_choisi: int | None = None
         self._voile_choisi: str | None = None
         self._etat_poutres: dict[int, tuple[int, int]] = {}
+        self._cache_robot: dict | None = None
+        self._historique: list[dict] = []
         self._detail_ouvert: bool = False
         self.setWindowTitle("Implantation de la structure")
         self.resize(1000, 700)
@@ -240,9 +244,20 @@ class Fenetre(QWidget):
         self.case_poteaux = QCheckBox("Poteaux", checked=True)
         self.case_voiles = QCheckBox("Voiles", checked=True)
         self.case_poutres = QCheckBox("Poutres", checked=True)
-        for case in (self.case_poteaux, self.case_voiles, self.case_poutres):
+        self.case_dalles = QCheckBox("Sols / Dalles", checked=True)
+        for case in (self.case_poteaux, self.case_voiles, self.case_poutres, self.case_dalles):
             case.toggled.connect(self._actualiser)
             ligne_elements.addWidget(case)
+        self.spin_ep_dalle = _NoWheelSpinBox()
+        self.spin_ep_dalle.setRange(8, 100)
+        self.spin_ep_dalle.setSingleStep(5)
+        self.spin_ep_dalle.setValue(20)
+        self.spin_ep_dalle.setSuffix(" cm")
+        self.spin_ep_dalle.setToolTip("Épaisseur des dalles / sols créés")
+        self.spin_ep_dalle.setFixedWidth(74)
+        self.case_dalles.toggled.connect(self.spin_ep_dalle.setEnabled)
+        ligne_elements.addWidget(QLabel("Ép. :"))
+        ligne_elements.addWidget(self.spin_ep_dalle)
         ligne_elements.addSpacing(12)
         self.resume = QLabel("Choisissez un fichier DWG.")
         self.resume.setWordWrap(True)
@@ -400,12 +415,41 @@ class Fenetre(QWidget):
         barre_bas.addWidget(self.bouton_toggle_detail)
         barre_bas.addStretch()
 
+        self.bouton_annuler = QPushButton("↶ Annuler")
+        self.bouton_annuler.setObjectName("DangerButton")
+        self.bouton_annuler.setEnabled(False)
+        self.bouton_annuler.setToolTip("Aucune implantation à annuler.")
+        self.bouton_annuler.clicked.connect(self._annuler)
+        barre_bas.addWidget(self.bouton_annuler)
+
         self.bouton_creer = QPushButton("Créer dans Robot")
         self.bouton_creer.setObjectName("PrimaryButton")
         self.bouton_creer.setEnabled(False)
         self.bouton_creer.clicked.connect(self._creer)
         barre_bas.addWidget(self.bouton_creer)
         racine.addLayout(barre_bas)
+
+    def _recharger_cache_robot(self) -> None:
+        """Lit en une seule passe les nœuds, barres et panneaux du modèle Robot actif."""
+        if not self._robot:
+            self._cache_robot = None
+            return
+        try:
+            with measure_operation("IMPLANTATION", "LIRE_NOEUDS"):
+                noeuds = self._robot._noeuds()
+            with measure_operation("IMPLANTATION", "LIRE_BARRES"):
+                barres = self._robot._barres()
+            with measure_operation("IMPLANTATION", "LIRE_PANNEAUX"):
+                panneaux = robot_voiles._panneaux_existants(self._robot)
+            self._cache_robot = {
+                "noeuds": noeuds,
+                "barres": barres,
+                "panneaux": panneaux,
+            }
+        except Exception as err:  # noqa: BLE001
+            log.exception("Mise en cache de l'état Robot impossible")
+            self._cache_robot = None
+            self.etat_robot.setText(f"Lecture de Robot impossible : {err}")
 
     def connecter(self) -> None:
         """(Re)lit les étages et les matériaux, en gardant les choix en cours."""
@@ -418,8 +462,11 @@ class Fenetre(QWidget):
         except Exception as err:  # noqa: BLE001
             log.exception("Connexion à Robot impossible")
             self._robot, self._etages, materiaux = None, [], []
+            self._cache_robot = None
             self.etat_robot.setText(f"Robot non connecté : {err}")
         else:
+            # Le modèle peut avoir changé dans Robot depuis la dernière connexion.
+            self._cache_robot = None
             log.info("Robot connecté. Étages : %s",
                      [(e.nom, e.bas, e.haut, "base" if e.est_base else "") for e in self._etages])
             self.etat_robot.setText(
@@ -694,34 +741,56 @@ class Fenetre(QWidget):
             for j, valeur in enumerate(valeurs):
                 tableau.setItem(i, j, QTableWidgetItem(str(valeur)))
 
+    @timed_operation("IMPLANTATION", "ACTUALISER")
     def _actualiser(self, *_) -> None:
         poteaux, voiles = self._selection()
         etage = self._etage()
         self._presents, self._voiles_presents = set(), set()
         alerte_voiles = None
-        if self._robot and etage:
-            try:
-                if poteaux:
-                    self._presents = self._robot.deja_presents(poteaux, etage)
-            except Exception as err:  # noqa: BLE001
-                log.exception("Lecture des poteaux existants impossible")
-                self.etat_robot.setText(f"Lecture de Robot impossible : {err}")
-                etage = None
-            if etage and voiles:
+        if self._robot and etage and self._plan is not None:
+            if self._cache_robot is None:
+                self._recharger_cache_robot()
+            cache = self._cache_robot
+            if cache is not None:
                 try:
-                    self._voiles_presents = robot_voiles.deja_presents(self._robot, voiles, etage)
+                    if poteaux:
+                        with measure_operation("IMPLANTATION", "DOUBLONS_POTEAUX"):
+                            self._presents = self._robot.deja_presents(
+                                poteaux, etage, noeuds=cache["noeuds"], barres=cache["barres"]
+                            )
                 except Exception as err:  # noqa: BLE001
-                    log.exception("Lecture des voiles existants impossible")
-                    alerte_voiles = f"Doublons de voiles non vérifiables ({err})."
+                    log.exception("Lecture des poteaux existants impossible")
+                    self.etat_robot.setText(f"Lecture de Robot impossible : {err}")
+                    etage = None
+                if etage and voiles:
+                    try:
+                        with measure_operation("IMPLANTATION", "DOUBLONS_VOILES"):
+                            self._voiles_presents = robot_voiles.deja_presents(
+                                self._robot, voiles, etage, panneaux=cache["panneaux"]
+                            )
+                    except Exception as err:  # noqa: BLE001
+                        log.exception("Lecture des voiles existants impossible")
+                        alerte_voiles = f"Doublons de voiles non vérifiables ({err})."
+            else:
+                etage = None
         pret = bool(self._robot and etage)
         n_poteaux = len(poteaux) - len(self._presents) if pret else 0
         n_voiles = len(voiles) - len(self._voiles_presents) if pret else 0
 
         poutres = self._poutres if self.case_poutres.isChecked() else []
+        dalles = self._plan.dalles if (self._plan and self.case_dalles.isChecked()) else ()
         self._etat_poutres = {}
-        if self._robot and etage and poutres:
+        if self._robot and etage and poutres and self._cache_robot is not None:
             try:
-                self._etat_poutres = robot_poutres.etat(self._robot, poutres, self._plan.poteaux, etage)
+                with measure_operation("IMPLANTATION", "DOUBLONS_POUTRES"):
+                    self._etat_poutres = robot_poutres.etat(
+                        self._robot,
+                        poutres,
+                        self._plan.poteaux,
+                        etage,
+                        noeuds=self._cache_robot["noeuds"],
+                        existantes=self._cache_robot["barres"],
+                    )
             except Exception as err:  # noqa: BLE001
                 log.exception("Lecture des poutres existantes impossible")
                 self.etat_robot.setText(f"Lecture de Robot impossible : {err}")
@@ -750,6 +819,8 @@ class Fenetre(QWidget):
                 comptes.append(f"{self._plan.nb_voiles} voiles")
             if self._poutres and self.case_poutres.isChecked():
                 comptes.append(f"{len(self._poutres)} poutres")
+            if dalles:
+                comptes.append(f"{len(dalles)} dalle(s)")
             alertes = list(self._plan.avertissements) + ([alerte_voiles] if alerte_voiles else [])
             texte = " · ".join(comptes) or "Aucun élément sélectionné."
             if alertes:
@@ -757,9 +828,11 @@ class Fenetre(QWidget):
             self.resume.setText(f"<b>{texte}</b>")
             self.resume.setToolTip("\n".join(alertes))
 
+        n_dalles = len(dalles) if pret else 0
         parties = ([f"{n_poteaux} poteaux"] if n_poteaux else []) + (
             [f"{n_voiles} panneaux de voile"] if n_voiles else []) + (
-            [f"{n_poutres} poutres"] if n_poutres else [])
+            [f"{n_poutres} poutres"] if n_poutres else []) + (
+            [f"{n_dalles} dalles"] if n_dalles else [])
         self.bouton_creer.setText("Créer les éléments")
         self.bouton_creer.setEnabled(bool(parties) and bool(self.liste_materiaux.currentText()))
 
@@ -785,21 +858,26 @@ class Fenetre(QWidget):
 
         poteaux, voiles = self._selection()
         poutres = self._poutres if self.case_poutres.isChecked() else []
+        dalles = self._plan.dalles if self.case_dalles.isChecked() else ()
+        ep_dalle = self.spin_ep_dalle.value()
         hauteurs = {r.numero: self.hauteur(r) for r in poutres}
         log.info("Poutres demandées : %s, hauteurs %s", len(poutres), hauteurs)
-        log.info("Création demandée : %s poteaux et %s panneaux du plan, %s (%.2f -> %.2f m, base=%s), %s",
-                 len(poteaux), len(voiles), etage.nom, etage.haut, etage.bas, etage.est_base, materiau)
+        log.info("Création demandée : %s poteaux, %s voiles, %s dalles (%s cm), %s (%.2f -> %.2f m, base=%s), %s",
+                 len(poteaux), len(voiles), len(dalles), ep_dalle, etage.nom, etage.haut, etage.bas, etage.est_base, materiau)
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             self._progress(15, f"Création des poteaux ({len(poteaux)}) dans Robot…")
             bilan = self._robot.creer(poteaux, etage, materiau)
             if voiles:
-                self._progress(50, f"Création des voiles ({len(voiles)}) dans Robot…")
+                self._progress(45, f"Création des voiles ({len(voiles)}) dans Robot…")
                 robot_voiles.creer(self._robot, voiles, etage, materiau, bilan)
             if poutres:
-                self._progress(80, f"Création des poutres ({len(poutres)}) dans Robot…")
+                self._progress(70, f"Création des poutres ({len(poutres)}) dans Robot…")
                 robot_poutres.creer(self._robot, poutres, hauteurs, self._plan.poteaux,
                                     etage, materiau, bilan)
+            if dalles:
+                self._progress(88, f"Création des dalles ({len(dalles)}) dans Robot…")
+                robot_dalles.creer(self._robot, dalles, etage, materiau, bilan, epaisseur_cm=ep_dalle)
         except Exception as err:  # noqa: BLE001
             log.exception("Création interrompue")
             QApplication.restoreOverrideCursor()
@@ -808,7 +886,25 @@ class Fenetre(QWidget):
             return
         QApplication.restoreOverrideCursor()
         log.info("Bilan : %s", bilan)
+        if bilan.barres_ids or bilan.voiles_ids or bilan.dalles_ids:
+            label = (
+                f"{etage.nom} — {bilan.crees} poteau(x), "
+                f"{bilan.voiles_crees} voile(s), {bilan.barres_creees} barre(s) de poutre, "
+                f"{bilan.dalles_crees} dalle(s)"
+            )
+            self._historique.append(
+                {
+                    "label": label,
+                    "etage_nom": etage.nom,
+                    "barres_ids": list(bilan.barres_ids),
+                    "voiles_ids": list(bilan.voiles_ids),
+                    "dalles_ids": list(bilan.dalles_ids),
+                    "noeuds_ids": list(dict.fromkeys(bilan.noeuds_ids)),
+                }
+            )
+            self._maj_bouton_annuler()
         self._progress(95, "Actualisation de l'aperçu…")
+        self._recharger_cache_robot()
         self._actualiser()
         self._progress(100, "Importation terminée")
         QTimer = __import__("PySide6.QtCore", fromlist=["QTimer"]).QTimer
@@ -817,11 +913,71 @@ class Fenetre(QWidget):
                  f"Panneaux de voile créés : {bilan.voiles_crees} (déjà présents : {bilan.voiles_ignores})\n"
                  f"Poutres créées : {bilan.poutres_creees} en {bilan.barres_creees} barres "
                  f"(barres déjà présentes : {bilan.barres_ignorees})\n"
+                 f"Dalles créées : {bilan.dalles_crees} (déjà présentes : {bilan.dalles_ignores})\n"
                  f"Appuis ponctuels : {bilan.appuis} — linéaires : {bilan.appuis_lineaires}")
         for titre, messages in (("Avertissements", bilan.avertissements), ("Erreurs", bilan.erreurs)):
             if messages:
                 texte += f"\n\n{titre} :\n" + "\n".join(messages[:10])
         QMessageBox.information(self, "Bilan", texte)
+
+    def _maj_bouton_annuler(self) -> None:
+        if self._historique and self._robot is not None:
+            dernier = self._historique[-1]
+            self.bouton_annuler.setEnabled(True)
+            self.bouton_annuler.setToolTip(
+                f"Annuler la dernière implantation : {dernier['label']}"
+            )
+        else:
+            self.bouton_annuler.setEnabled(False)
+            self.bouton_annuler.setToolTip("Aucune implantation à annuler.")
+
+    def _annuler(self) -> None:
+        if not self._historique or not self._robot:
+            self._maj_bouton_annuler()
+            return
+        lot = self._historique[-1]
+        reponse = QMessageBox.question(
+            self,
+            "Annuler l'implantation",
+            f"Annuler le dernier lot d'implantation ?\n\n{lot['label']}\n\n"
+            "Les barres, panneaux et nœuds créés par ce lot seront supprimés dans Robot.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reponse != QMessageBox.StandardButton.Yes:
+            return
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self._progress(None, "Annulation de l'implantation…")
+        try:
+            nb_barres, nb_voiles, nb_noeuds, erreurs = self._robot.annuler_lot(lot)
+        except Exception as err:  # noqa: BLE001
+            log.exception("Annulation interrompue")
+            QApplication.restoreOverrideCursor()
+            self._progress(-1, "")
+            QMessageBox.critical(self, "Échec", f"Annulation impossible : {err}")
+            return
+        QApplication.restoreOverrideCursor()
+
+        self._historique.pop()
+        self._maj_bouton_annuler()
+        self._recharger_cache_robot()
+        self._actualiser()
+        self._progress(100, "Implantation annulée")
+        QTimer = __import__("PySide6.QtCore", fromlist=["QTimer"]).QTimer
+        QTimer.singleShot(1000, lambda: self._progress(-1, ""))
+
+        resume = (
+            f"Lot annulé : {lot['label']}\n\n"
+            f"Barres supprimées : {nb_barres}\n"
+            f"Voiles supprimés : {nb_voiles}\n"
+            f"Nœuds supprimés : {nb_noeuds}"
+        )
+        if erreurs:
+            resume += f"\n\nErreurs ({len(erreurs)}) :\n" + "\n".join(erreurs[:10])
+            QMessageBox.warning(self, "Annulation partielle", resume)
+        else:
+            QMessageBox.information(self, "Implantation annulée", resume)
 
 
 if __name__ == "__main__":

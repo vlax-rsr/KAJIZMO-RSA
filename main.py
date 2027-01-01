@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from time import perf_counter
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -12,9 +13,10 @@ if str(SRC_DIR) not in sys.path:
 
 
 def main() -> int:
+    started_at = perf_counter()
     from kajizmo_core.presentation.main_window import run_gui
 
-    return run_gui()
+    return run_gui(started_at=started_at)
 
 
 if __name__ == "__main__":
