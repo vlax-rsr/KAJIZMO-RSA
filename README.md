@@ -11,8 +11,8 @@ Application de bureau dédiée à Autodesk Robot Structural Analysis Professiona
 
 ## Release
 
-- [KAJIZMO - RSA — Releases GitHub](https://github.com/vlax-rsr/KAJIZMO-RSA/releases)
-- Pour générer l’exécutable autonome et l’archive ZIP, exécutez `build_exe.bat`. Les fichiers sont placés dans `build/`.
+- **Dernière version** : [KAJIZMO - RSA 1.2.1 (.zip)](https://github.com/vlax-rsr/KAJIZMO-RSA/releases/latest)
+- Pour générer l’exécutable autonome et l’archive de release, exécutez `build_exe.bat`.
 
 ## Démarrage
 
